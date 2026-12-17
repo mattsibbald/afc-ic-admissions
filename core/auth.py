@@ -52,6 +52,19 @@ def current_email() -> str | None:
     if not _auth_configured():
         style.banner()
         st.error("Sign-in is not configured. Add the [auth] section for MedPortal (Google) sign-in to the app secrets.")
+        try:
+            found = sorted(st.secrets.keys())
+        except Exception as e:  # unreadable secrets, e.g. a TOML syntax error
+            found = [f"(secrets could not be read: {type(e).__name__})"]
+        st.caption("Setting names the app can see (values hidden): " + (", ".join(found) or "none"))
+        st.stop()
+    missing = [k for k in ("redirect_uri", "cookie_secret") if not st.secrets["auth"].get(k)]
+    prov = _secret("AUTH_PROVIDER", "google")
+    sub = st.secrets["auth"].get(prov, {})
+    missing += [f"{prov}.{k}" for k in ("client_id", "client_secret", "server_metadata_url") if not sub.get(k)]
+    if missing:
+        style.banner()
+        st.error("The [auth] settings are incomplete. Missing: " + ", ".join(missing))
         st.stop()
 
     if not st.user.is_logged_in:
