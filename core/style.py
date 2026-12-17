@@ -12,8 +12,7 @@ CSS = f"""
   @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
   html, body, .stApp, .stMarkdown, p, li, label, h1, h2, h3, h4, h5, h6, input, textarea, button, td, th {{
       font-family: 'Poppins', 'Helvetica Neue', Arial, sans-serif !important; }}
-  .block-container {{ padding: 1rem 1.6rem 2rem; max-width: 100%; }}
-  header[data-testid="stHeader"] {{ height: 2rem; background: transparent; }}
+  .block-container {{ padding: 2.9rem 1.6rem 2rem; max-width: 100%; }}
   div[data-testid="stVerticalBlock"] {{ gap: .55rem; }}
   h3 {{ padding: .2rem 0 .1rem !important; }}
   h4, h5 {{ padding: .15rem 0 0 !important; }}
