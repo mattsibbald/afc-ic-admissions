@@ -214,85 +214,139 @@ def _invite_ui(s, u, roles, c, me, key):
 
 
 # =================================================================== setup: eligibility + rubric
+def _next_id(items, prefix):
+    n = 0
+    for it in items:
+        try:
+            n = max(n, int(str(it.get("id", "")).lstrip(prefix) or 0))
+        except ValueError:
+            pass
+    return f"{prefix}{n + 1}"
+
+
+def _stale_warning(c):
+    if any(a.score_ai or a.elig_ai for a in c.applicants):
+        st.session_state["flash"] = ("Criteria or rubric changed. Existing AI results used the previous version: "
+                                     "refresh eligibility or rescore applicants.")
+
+
+def _rows_from_editor(ed, prefix, fields):
+    """Keep rows not ticked for deletion; give new rows a stable id."""
+    kept = []
+    for r in ed.to_dict("records"):
+        if r.get("Delete"):
+            continue
+        r = {k: ("" if (v is None or (isinstance(v, float) and pd.isna(v))) else v) for k, v in r.items()}
+        if not str(r.get(fields[0], "")).strip():
+            continue
+        kept.append(r)
+    out = []
+    for r in kept:
+        item = {f: r.get(f, "") for f in fields}
+        item["id"] = r.get("id") or _next_id(kept + out, prefix)
+        out.append(item)
+    return out
+
+
 def page_setup():
     me = st.session_state["user"]
     with session_scope() as s:
         c = _need_cycle(s)
-        t1, t2 = st.tabs(["Eligibility criteria", "File review rubric"])
-        with t1:
-            st.caption("The AI checks each application against these criteria. Results can be refreshed or overridden "
-                       "per applicant on the File review page.")
+        sec = st.segmented_control("Section", ["Eligibility criteria", "File review rubric"], key="setup_sec",
+                                   default="Eligibility criteria", label_visibility="collapsed") or "Eligibility criteria"
+        ver = st.session_state.setdefault("setup_ver", 0)
+
+        if sec == "Eligibility criteria":
+            st.caption("Edit text in the table, add a row at the bottom, or tick **Delete** and save. The AI checks each "
+                       "application against these criteria.")
             df = pd.DataFrame(c.criteria or [], columns=["id", "text"])
-            ed = st.data_editor(df.drop(columns=["id"]), num_rows="dynamic", width="stretch", key="crit_ed",
-                                column_config={"text": st.column_config.TextColumn("Criterion", width="large")})
-            c1, c2 = st.columns([1, 3])
-            if c1.button("Save criteria", type="primary"):
-                rows = [str(t).strip() for t in ed["text"].fillna("") if str(t).strip()]
-                c.eligibility_criteria = jdump([{"id": f"C{i + 1}", "text": t} for i, t in enumerate(rows)])
+            df["Delete"] = False
+            ed = st.data_editor(df, num_rows="dynamic", width="stretch", hide_index=True, key=f"crit_ed_{ver}",
+                                column_config={"id": None,
+                                               "text": st.column_config.TextColumn("Criterion", width="large"),
+                                               "Delete": st.column_config.CheckboxColumn("Delete", width="small")})
+            n_del = int(ed["Delete"].fillna(False).sum())
+            c1, c2, c3 = st.columns(3)
+            if c1.button("Save criteria" + (f" (delete {n_del})" if n_del else ""), type="primary", width="stretch"):
+                c.eligibility_criteria = jdump(_rows_from_editor(ed, "C", ["text"]))
                 audit(s, me.email, "criteria", c.label)
+                _stale_warning(c)
+                st.session_state["setup_ver"] = ver + 1
                 st.rerun()
-            if c2.button("Load AFC default criteria"):
-                c.eligibility_criteria = jdump(defaults.CRITERIA)
-                st.rerun()
-            st.markdown("---")
-            if st.button("Run AI eligibility for all applicants in this cycle"):
+            with c2.popover("Load AFC default criteria", width="stretch"):
+                st.write("Replace the current criteria with the AFC defaults?")
+                if st.button("Replace", key="crit_def", type="primary"):
+                    c.eligibility_criteria = jdump(defaults.CRITERIA)
+                    _stale_warning(c)
+                    st.session_state["setup_ver"] = ver + 1
+                    st.rerun()
+            if c3.button("Run AI eligibility for all", width="stretch", disabled=not c.criteria):
                 n = common.run_ai(s, list(c.applicants), c, "elig", me.email)
                 st.success(f"Screened {n or 0} applicants.")
 
-        with t2:
-            st.caption(f"Current rubric source: {c.rubric_source or '—'}")
+        else:
+            st.caption(f"Source: {c.rubric_source or '—'}. Edit cells, add a row at the bottom, or tick **Delete** and save.")
             up = st.file_uploader("Upload a rubric (PDF, Word or text)", type=["pdf", "docx", "txt", "md"], key="rub_up")
-            if up and st.button("Read rubric from file", type="primary"):
+            if up and st.button("Read rubric from file"):
                 with st.spinner("Reading the rubric…"):
-                    text = docs.read_any(up.name, up.getvalue())
-                    st.session_state["rub_draft"] = ai.parse_rubric(text)
+                    st.session_state["rub_draft"] = ai.parse_rubric(docs.read_any(up.name, up.getvalue()))
                     st.session_state["rub_src"] = up.name
             draft = st.session_state.get("rub_draft")
-            dom = draft if draft is not None else c.rubric_domains
             if draft is not None:
-                st.info(f"Parsed {len(draft)} domains from {st.session_state.get('rub_src')}. Check them, then save.")
-            df = pd.DataFrame(dom or [], columns=["name", "weight", "a1", "a3", "a5", "evidence"])
-            ed = st.data_editor(df, num_rows="dynamic", width="stretch", key=f"rub_ed_{draft is not None}",
-                                column_config={"name": st.column_config.TextColumn("Domain", width="medium"),
+                st.info(f"Showing {len(draft)} domains read from {st.session_state.get('rub_src')}. "
+                        "Check them, then save to replace the current rubric.")
+            src = draft if draft is not None else c.rubric_domains
+            df = pd.DataFrame(src or [], columns=["id", "name", "weight", "a1", "a3", "a5", "evidence"])
+            if draft is not None:
+                df["id"] = None
+            df["Delete"] = False
+            ed = st.data_editor(df, num_rows="dynamic", width="stretch", hide_index=True,
+                                key=f"rub_ed_{ver}_{draft is not None}",
+                                column_config={"id": None,
+                                               "name": st.column_config.TextColumn("Domain", width="medium"),
                                                "weight": st.column_config.NumberColumn("Weight", min_value=0, max_value=100),
                                                "a1": st.column_config.TextColumn("1 – Limited", width="large"),
                                                "a3": st.column_config.TextColumn("3 – Solid", width="large"),
                                                "a5": st.column_config.TextColumn("5 – Exceptional", width="large"),
-                                               "evidence": "Evidence sources"})
-            tw = pd.to_numeric(ed["weight"], errors="coerce").fillna(0).sum()
+                                               "evidence": "Evidence sources",
+                                               "Delete": st.column_config.CheckboxColumn("Delete", width="small")})
+            keep = ed[~ed["Delete"].fillna(False).astype(bool)]
+            tw = pd.to_numeric(keep["weight"], errors="coerce").fillna(0).sum()
             (st.success if abs(tw - 100) < 0.01 else st.warning)(f"Weights total {tw:g} (should be 100).")
-            c1, c2, c3 = st.columns([1, 1, 2])
-            if c1.button("Save rubric", type="primary"):
-                rows = []
-                for i, r in enumerate(ed.fillna("").to_dict("records")):
-                    if str(r["name"]).strip():
-                        rows.append({"id": f"D{i + 1}", "name": str(r["name"]).strip(),
-                                     "weight": float(r["weight"] or 0), "a1": r["a1"], "a3": r["a3"],
-                                     "a5": r["a5"], "evidence": r["evidence"]})
-                scored = any(a.score_ai for a in c.applicants)
+            n_del = int(ed["Delete"].fillna(False).sum())
+            c1, c2, c3 = st.columns(3)
+            if c1.button("Save rubric" + (f" (delete {n_del})" if n_del else ""), type="primary", width="stretch"):
+                rows = _rows_from_editor(ed, "D", ["name", "weight", "a1", "a3", "a5", "evidence"])
+                for r in rows:
+                    r["weight"] = float(r["weight"] or 0)
                 c.rubric = jdump(rows)
                 if draft is not None:
                     c.rubric_source = st.session_state.get("rub_src", "")
-                st.session_state.pop("rub_draft", None)
+                    st.session_state.pop("rub_draft", None)
                 audit(s, me.email, "rubric", c.label)
-                if scored:
-                    st.session_state["flash"] = "Rubric saved. Existing AI scores used the old rubric: rescore all applicants."
+                _stale_warning(c)
+                st.session_state["setup_ver"] = ver + 1
                 st.rerun()
-            if c2.button("Load AFC default rubric"):
-                c.rubric, c.rubric_source = jdump(defaults.RUBRIC), "AFC Admission Process (Dec 2026)"
-                st.session_state.pop("rub_draft", None)
-                st.rerun()
-            if draft is not None and c3.button("Discard parsed rubric"):
+            with c2.popover("Load AFC default rubric", width="stretch"):
+                st.write("Replace the current rubric with the AFC default (7 domains)?")
+                if st.button("Replace", key="rub_def", type="primary"):
+                    c.rubric, c.rubric_source = jdump(defaults.RUBRIC), "AFC Admission Process (Dec 2026)"
+                    st.session_state.pop("rub_draft", None)
+                    _stale_warning(c)
+                    st.session_state["setup_ver"] = ver + 1
+                    st.rerun()
+            if draft is not None and c3.button("Discard file contents", width="stretch"):
                 st.session_state.pop("rub_draft", None)
                 st.rerun()
             st.markdown("---")
-            c1, c2 = st.columns(2)
-            if c1.button("Score all applicants with the AI (scores, red flags and concerns)"):
+            b1, b2 = st.columns(2)
+            if b1.button("AI score all applicants", width="stretch", disabled=not c.rubric_domains):
                 n = common.run_ai(s, list(c.applicants), c, "score", me.email)
                 st.success(f"Scored {n or 0} applicants.")
-            if c2.button("Score only applicants not yet scored"):
+            if b2.button("AI score only those not yet scored", width="stretch", disabled=not c.rubric_domains):
                 n = common.run_ai(s, [a for a in c.applicants if not a.score_ai], c, "score", me.email)
                 st.success(f"Scored {n or 0} applicants.")
+
 
 
 # =================================================================== applicants
@@ -387,8 +441,10 @@ def page_selection():
         if not apps:
             st.info("No applicants yet.")
             return
-        reviewers = [m.user for m in c.members if m.role == "reviewer"]
         votes = s.scalars(select(Vote).where(Vote.applicant_id.in_([a.id for a in apps]))).all()
+        reviewers = [m.user for m in c.members if m.role == "reviewer"]
+        reviewers += [v.user for v in votes if v.user_id not in {u.id for u in reviewers}]
+        reviewers = list({u.id: u for u in reviewers}.values())
         vmap = {(v.applicant_id, v.user_id): v.vote for v in votes}
         short = {"yes": "Y", "maybe": "M", "no": "N"}
         rows = []
@@ -515,6 +571,8 @@ def page_results():
             st.info("No applicants selected for interview yet.")
             return
         interviewers = [m.user for m in c.members if m.role == "interviewer"]
+        ranked = s.scalars(select(InterviewRank).where(InterviewRank.applicant_id.in_([a.id for a in apps]))).all()
+        interviewers = list({u.id: u for u in interviewers + [r.user for r in ranked]}.values())
         qs = list(c.questions)
         short = {"high": "H", "middle": "M", "low": "L", "do_not_rank": "DNR"}
         rows = []

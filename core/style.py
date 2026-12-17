@@ -12,16 +12,21 @@ CSS = f"""
   @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
   html, body, .stApp, .stMarkdown, p, li, label, h1, h2, h3, h4, h5, h6, input, textarea, button, td, th {{
       font-family: 'Poppins', 'Helvetica Neue', Arial, sans-serif !important; }}
-  .block-container {{ padding-top: 2rem; max-width: 1500px; }}
+  .block-container {{ padding: 1rem 1.6rem 2rem; max-width: 100%; }}
+  header[data-testid="stHeader"] {{ height: 2rem; background: transparent; }}
+  div[data-testid="stVerticalBlock"] {{ gap: .55rem; }}
+  h3 {{ padding: .2rem 0 .1rem !important; }}
+  h4, h5 {{ padding: .15rem 0 0 !important; }}
+  div[data-testid="stExpander"] details summary {{ padding-top: .35rem; padding-bottom: .35rem; }}
   h2, h3 {{ color: {MAROON}; font-weight: 600; }}
 
   .mac-banner {{ position: relative; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem;
-                 background: {MAROON}; color: #fff; padding: 1.1rem 1.6rem; margin-bottom: 1.2rem;
+                 background: {MAROON}; color: #fff; padding: .7rem 1.3rem; margin-bottom: .7rem;
                  border-radius: 2px; overflow: hidden; }}
-  .mac-banner::after {{ content: ""; position: absolute; right: -60px; top: -60px; width: 200px; height: 200px;
-                        border-radius: 50%; border: 26px solid rgba(253,191,87,.10); }}
+  .mac-banner::after {{ content: ""; position: absolute; right: -60px; top: -60px; width: 150px; height: 150px;
+                        border-radius: 50%; border: 22px solid rgba(253,191,87,.10); }}
   .mac-banner .eyebrow {{ font-size: .7rem; letter-spacing: .12em; text-transform: uppercase; color: {GOLD}; font-weight: 600; }}
-  .mac-banner h1 {{ color: #fff; font-size: 1.45rem; line-height: 1.2; margin: .25rem 0 .35rem; padding: 0; font-weight: 600; }}
+  .mac-banner h1 {{ color: #fff; font-size: 1.25rem; line-height: 1.2; margin: .15rem 0 .3rem; padding: 0; font-weight: 600; }}
   .mac-banner .dash {{ width: 46px; height: 4px; background: {GOLD}; border-radius: 2px; }}
   .mac-account {{ position: relative; z-index: 1; text-align: right; font-size: .8rem; color: rgba(255,255,255,.85); }}
   .mac-account a {{ color: {GOLD}; text-decoration: none; font-weight: 500; }}
@@ -57,7 +62,7 @@ def banner(subtitle: str = "", user_label: str = "", role_label: str = "", logou
         f'<div class="mac-banner"><div style="position:relative;z-index:1">'
         f'<div class="eyebrow">McMaster University · Division of Cardiology</div>'
         f'<h1>AFC Interventional Cardiology Admissions</h1><div class="dash"></div>'
-        f'{f"<div style=margin-top:.45rem;font-size:.85rem;color:rgba(255,255,255,.85)>{html.escape(subtitle)}</div>" if subtitle else ""}'
+        f'{f"<div style=margin-top:.3rem;font-size:.82rem;color:rgba(255,255,255,.85)>{html.escape(subtitle)}</div>" if subtitle else ""}'
         f'</div>{acct}</div>', unsafe_allow_html=True)
 
 

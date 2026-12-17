@@ -23,12 +23,23 @@ def render_pages(file_id: int, data: bytes, scale: float = 1.4) -> list[bytes]:
     out = []
     pdf = pdfium.PdfDocument(data)
     for i in range(len(pdf)):
-        img = pdf[i].render(scale=scale).to_pil()
+        img = _trim(pdf[i].render(scale=scale).to_pil())
         buf = io.BytesIO()
         img.save(buf, format="PNG")
         out.append(buf.getvalue())
     pdf.close()
     return out
+
+
+def _trim(img, pad: int = 24):
+    """Crop the blank page margins so the text fills the viewer."""
+    from PIL import ImageOps
+    g = ImageOps.invert(img.convert("L")).point(lambda v: 255 if v > 18 else 0)
+    box = g.getbbox()
+    if not box:
+        return img
+    l, t, r, b = box
+    return img.crop((max(0, l - pad), max(0, t - pad), min(img.width, r + pad), min(img.height, b + pad)))
 
 
 def read_any(name: str, data: bytes) -> str:

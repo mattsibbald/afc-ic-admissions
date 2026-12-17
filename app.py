@@ -30,32 +30,44 @@ ROLE_NAMES = {"admin": "Program director" if me.admin_role == "director" else "P
 with session_scope() as s:
     all_cycles = s.scalars(select(Cycle).order_by(Cycle.created_at.desc())).all()
     member = s.scalars(select(CycleMember).where(CycleMember.user_id == me.id)).all()
-    by_role = {"admin": [(c.id, c.label) for c in all_cycles] if me.is_admin else []}
+    if me.is_admin:
+        cycles = [(c.id, c.label) for c in all_cycles]
+    else:
+        seen = {}
+        for m in member:
+            if not m.cycle.archived:
+                seen[m.cycle.id] = m.cycle.label
+        cycles = [(c.id, c.label) for c in all_cycles if c.id in seen]
+    roles_in = {}
     for m in member:
-        if not m.cycle.archived:
-            by_role.setdefault(m.role, []).append((m.cycle.id, m.cycle.label))
+        roles_in.setdefault(m.cycle_id, set()).add(m.role)
 
-roles = (["admin"] if me.is_admin else []) + [r for r in ("reviewer", "interviewer") if by_role.get(r)]
-if not roles:
+if not cycles and not me.is_admin:
     style.banner(user_label=me.label)
     st.info("You are not assigned to an active admissions cycle.")
     st.stop()
 
 with st.sidebar:
     st.markdown(f"**{me.label}**")
-    role = st.radio("View as", roles, format_func=lambda r: ROLE_NAMES[r], key="role") if len(roles) > 1 else roles[0]
-    cyc = by_role.get(role, [])
-    if cyc:
-        ids = [c[0] for c in cyc]
+    if cycles:
+        ids = [c[0] for c in cycles]
         if st.session_state.get("cycle_id") not in ids:
             st.session_state["cycle_id"] = ids[0]
-        st.selectbox("Application cycle", ids, format_func=dict(cyc).get, key="cycle_id")
+        st.selectbox("Application cycle", ids, format_func=dict(cycles).get, key="cycle_id")
     else:
         st.session_state["cycle_id"] = None
+    cid = st.session_state.get("cycle_id")
+    if me.is_admin:
+        roles = ["admin", "reviewer", "interviewer"]
+    else:
+        roles = [r for r in ("reviewer", "interviewer") if r in roles_in.get(cid, set())]
+    if st.session_state.get("role") not in roles:
+        st.session_state["role"] = roles[0]
+    role = st.selectbox("Role", roles, format_func=ROLE_NAMES.get, key="role", disabled=len(roles) == 1)
     st.divider()
     st.caption(("AI: " + ai.model_name()) if ai.ai_mode() == "openai" else "AI: demo mode (no OpenAI key)")
 
-cycle_label = dict(by_role.get(role, [])).get(st.session_state.get("cycle_id"), "")
+cycle_label = dict(cycles).get(st.session_state.get("cycle_id"), "")
 style.banner(cycle_label, me.label, ROLE_NAMES[role])
 if st.session_state.get("flash"):
     st.warning(st.session_state.pop("flash"))
