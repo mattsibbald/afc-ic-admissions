@@ -416,7 +416,28 @@ def page_review():
         if ai.ai_mode() == "demo":
             st.caption("⚠ AI is in demo mode (no OpenAI key): ratings are placeholders.")
         df = pd.DataFrame([common.base_row(a, c) for a in apps])
-        a = common.applicant_picker("adm", apps, df)
+        flash = st.session_state.pop("adm_bulk_msg", None)
+        if flash:
+            st.success(flash)
+
+        def bulk_actions():
+            sp, b1, b2 = st.columns([5, 1.3, 1.3], vertical_alignment="center")
+            sp.caption("Run AI for every applicant in this cycle:")
+            if b1.button("Eligibility", key="adm_all_elig", icon=":material/refresh:", type="tertiary",
+                         disabled=not c.criteria, help="Re-check eligibility for all applicants. Overrides are kept."):
+                n = common.run_ai(s, apps, c, "elig", me.email)
+                if n:
+                    st.session_state["adm_bulk_msg"] = f"Eligibility checked for {n} applicants."
+                    st.rerun()
+            if b2.button("AI score", key="adm_all_score", icon=":material/refresh:", type="tertiary",
+                         disabled=not c.rubric_domains,
+                         help="Re-score all applicants, with red flags and concerns. Overrides are kept."):
+                n = common.run_ai(s, apps, c, "score", me.email)
+                if n:
+                    st.session_state["adm_bulk_msg"] = f"Scored {n} applicants."
+                    st.rerun()
+
+        a = common.applicant_picker("adm", apps, df, actions=bulk_actions)
         left, right = st.columns([1.1, 1], gap="medium")
         with left:
             common.pdf_panel(s, a, True, me.email, "adm")

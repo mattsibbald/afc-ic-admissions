@@ -53,8 +53,10 @@ def reviewer_means(s, a: Applicant) -> dict:
 
 
 # ------------------------------------------------------------------ applicant list + navigation
-def applicant_picker(key: str, applicants: list[Applicant], df: pd.DataFrame, height: int = 260) -> Applicant | None:
-    """Selectable table plus previous/next. Returns the chosen applicant."""
+def applicant_picker(key: str, applicants: list[Applicant], df: pd.DataFrame, height: int = 260,
+                     actions=None) -> Applicant | None:
+    """Selectable table plus previous/next. Returns the chosen applicant.
+    actions: optional callable drawn in one slim row just above the table (e.g. run-AI-for-all buttons)."""
     if not applicants:
         st.info("No applicants in this list yet.")
         return None
@@ -64,6 +66,8 @@ def applicant_picker(key: str, applicants: list[Applicant], df: pd.DataFrame, he
         st.session_state[cur_key] = ids[0]
 
     with st.expander(f"Applicants ({len(applicants)})", expanded=st.session_state.get(f"{key}_open", True)):
+        if actions:
+            actions()
         ev = st.dataframe(df, hide_index=True, on_select="rerun", selection_mode="single-row",
                           key=f"{key}_tbl", height=min(height, 38 + 35 * len(df)), width="stretch")
         rows = ev.selection.rows if ev and ev.selection else []
