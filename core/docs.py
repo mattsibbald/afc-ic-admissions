@@ -8,10 +8,15 @@ import streamlit as st
 from pypdf import PdfReader
 
 
+def clean(text: str) -> str:
+    """Drop NUL characters: some PDFs contain them, and Postgres cannot store them in text."""
+    return text.replace("\x00", "")
+
+
 def pdf_text_and_pages(data: bytes) -> tuple[str, int]:
     try:
         r = PdfReader(io.BytesIO(data))
-        pages = [(p.extract_text() or "") for p in r.pages]
+        pages = [clean(p.extract_text() or "") for p in r.pages]
         return "\n\n".join(f"[Page {i + 1}]\n{t}" for i, t in enumerate(pages)), len(pages)
     except Exception:
         return "", 0
@@ -58,5 +63,5 @@ def read_any(name: str, data: bytes) -> str:
                     if not cells or c.text != cells[-1]:
                         cells.append(c.text)
                 parts.append(" | ".join(cells))
-        return "\n".join(parts)
-    return data.decode("utf-8", errors="ignore")
+        return clean("\n".join(parts))
+    return clean(data.decode("utf-8", errors="ignore"))
