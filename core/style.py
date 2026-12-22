@@ -14,8 +14,8 @@ CSS = f"""
       font-family: 'Poppins', 'Helvetica Neue', Arial, sans-serif !important; }}
   .block-container {{ padding: 2.9rem 1.6rem 2rem; max-width: 100%; }}
   div[data-testid="stVerticalBlock"] {{ gap: .55rem; }}
-  h3 {{ padding: .2rem 0 .1rem !important; }}
-  h4, h5 {{ padding: .15rem 0 0 !important; }}
+  h3 {{ padding: .2rem 0 .75rem !important; }}
+  h4, h5 {{ padding: .15rem 0 .55rem !important; }}
   div[data-testid="stExpander"] details summary {{ padding-top: .35rem; padding-bottom: .35rem; }}
   h2, h3 {{ color: {MAROON}; font-weight: 600; }}
 
