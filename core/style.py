@@ -20,7 +20,7 @@ CSS = f"""
   h2, h3 {{ color: {MAROON}; font-weight: 600; }}
 
   .mac-banner {{ position: relative; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem;
-                 background: {MAROON}; color: #fff; padding: .7rem 1.3rem; margin-bottom: .7rem;
+                 background: {MAROON}; color: #fff; padding: .7rem 1.3rem; margin-bottom: 1.75rem;
                  border-radius: 2px; overflow: hidden; }}
   .mac-banner::after {{ content: ""; position: absolute; right: -60px; top: -60px; width: 150px; height: 150px;
                         border-radius: 50%; border: 22px solid rgba(253,191,87,.10); }}
