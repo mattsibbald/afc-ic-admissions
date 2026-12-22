@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import html
+import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
@@ -9,7 +10,8 @@ import streamlit as st
 from sqlalchemy import select
 
 from core import ai, docs, style
-from core.db import (Applicant, ApplicantFile, Comment, InterviewRank, ReviewerScore, Vote, audit, jdump, now)
+from core.db import (Applicant, ApplicantFile, Comment, InterviewRank, ReviewerScore, Vote, audit, jdump, now,
+                     session_scope)
 
 NUM_COLS = {"Domain": st.column_config.TextColumn("Domain", width="medium"),
             "Wt": st.column_config.NumberColumn("Wt", width="small", help="Weight"),
@@ -68,9 +70,12 @@ def applicant_picker(key: str, applicants: list[Applicant], df: pd.DataFrame, he
     with st.expander(f"Applicants ({len(applicants)})", expanded=st.session_state.get(f"{key}_open", True)):
         if actions:
             actions()
-        ev = st.dataframe(df, hide_index=True, on_select="rerun", selection_mode="single-row",
+        ev = st.dataframe(df, hide_index=True, on_select="rerun", selection_mode=["single-row", "single-cell"],
                           key=f"{key}_tbl", height=min(height, 38 + 35 * len(df)), width="stretch")
-        rows = ev.selection.rows if ev and ev.selection else []
+        sel = ev.selection if ev and ev.selection else {}
+        rows = list(sel.get("rows") or [])  # ticked row, or the row of any clicked cell
+        if not rows and sel.get("cells"):
+            rows = [sel["cells"][0][0]]
         if rows and rows != st.session_state.get(f"{key}_last"):
             st.session_state[f"{key}_last"] = rows
             st.session_state[cur_key] = ids[rows[0]]
@@ -89,7 +94,39 @@ def applicant_picker(key: str, applicants: list[Applicant], df: pd.DataFrame, he
 
 
 # ------------------------------------------------------------------ PDF panel
+_warmed: set[int] = set()
+_warm_lock = threading.Lock()
+
+
+def _file_bytes(fid: int) -> bytes:
+    with session_scope() as s2:
+        f = s2.get(ApplicantFile, fid)
+        return f.data if f else b""
+
+
+def warm_pdfs(s, cycle_id: int):
+    """Render every PDF in the cycle in the background, so clicking an applicant shows it at once."""
+    ids = s.scalars(select(ApplicantFile.id).join(Applicant).where(Applicant.cycle_id == cycle_id)
+                    .order_by(Applicant.id, ApplicantFile.id)).all()
+    with _warm_lock:
+        todo = [i for i in ids if i not in _warmed]
+        _warmed.update(todo)
+    if not todo:
+        return
+
+    def job():
+        for fid in todo:
+            try:
+                docs.render_pages(fid, lambda fid=fid: _file_bytes(fid))
+            except Exception:
+                with _warm_lock:
+                    _warmed.discard(fid)
+
+    threading.Thread(target=job, daemon=True).start()
+
+
 def pdf_panel(s, a: Applicant, can_edit: bool, actor: str, key: str, height: int = 900):
+    warm_pdfs(s, a.cycle_id)
     files = a.files
     if not files:
         st.info("No application files uploaded.")
@@ -100,7 +137,7 @@ def pdf_panel(s, a: Applicant, can_edit: bool, actor: str, key: str, height: int
         f = files[choice]
         with st.container(height=height, border=True):
             try:
-                pages = docs.render_pages(f.id, f.data)
+                pages = docs.render_pages(f.id, lambda f=f: f.data)  # file bytes are only fetched on first view
                 for i, png in enumerate(pages):
                     st.image(png, width="stretch")
                     st.caption(f"Page {i + 1} of {len(pages)}")

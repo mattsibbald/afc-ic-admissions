@@ -22,15 +22,16 @@ def pdf_text_and_pages(data: bytes) -> tuple[str, int]:
         return "", 0
 
 
-@st.cache_data(show_spinner=False, max_entries=64)
-def render_pages(file_id: int, data: bytes, scale: float = 1.4) -> list[bytes]:
-    """Render each page to PNG once per file (cached)."""
+@st.cache_resource(show_spinner=False, max_entries=200)
+def render_pages(file_id: int, _load, scale: float = 1.3) -> list[bytes]:
+    """Render each page to JPEG once per file, shared by all users. _load() returns the PDF bytes
+    and is only called the first time a file is shown."""
     out = []
-    pdf = pdfium.PdfDocument(data)
+    pdf = pdfium.PdfDocument(_load())
     for i in range(len(pdf)):
-        img = _trim(pdf[i].render(scale=scale).to_pil())
+        img = _trim(pdf[i].render(scale=scale).to_pil()).convert("RGB")
         buf = io.BytesIO()
-        img.save(buf, format="PNG")
+        img.save(buf, format="JPEG", quality=82)
         out.append(buf.getvalue())
     pdf.close()
     return out
