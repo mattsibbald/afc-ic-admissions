@@ -159,7 +159,7 @@ def run_ai(s, applicants: list[Applicant], cycle, task: str, actor: str):
 
     bar = st.progress(0.0, text="Running AI…")
     results, errors = {}, []
-    with ThreadPoolExecutor(max_workers=4) as ex:
+    with ThreadPoolExecutor(max_workers=ai.parallel_calls()) as ex:
         for i, (aid, res, err) in enumerate(ex.map(work, jobs)):
             if err:
                 errors.append(f"{aid}: {err}")

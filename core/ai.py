@@ -20,6 +20,19 @@ def _secret(key, default=None):
         return default
 
 
+def parallel_calls() -> int:
+    """How many applicants the AI works on at once (secret AI_PARALLEL, default 12)."""
+    try:
+        return max(1, min(32, int(_secret("AI_PARALLEL", 12))))
+    except Exception:
+        return 12
+
+
+def _effort() -> str:
+    """Optional OPENAI_REASONING_EFFORT secret (e.g. "low" for faster runs). Empty = the model's default."""
+    return str(_secret("OPENAI_REASONING_EFFORT", "") or "").strip().lower()
+
+
 def model_name() -> str:
     return _secret("OPENAI_MODEL", "gpt-6-luna")
 
@@ -57,12 +70,23 @@ class LLM:
         self.client = OpenAI(api_key=_secret("OPENAI_API_KEY"), base_url=_secret("OPENAI_BASE_URL") or None)
         self.model = model_name()
         self._no_schema = False
+        self._effort = _effort()
+
+    def _create(self, **kw):
+        if self._effort:
+            try:
+                return self.client.chat.completions.create(reasoning_effort=self._effort, **kw)
+            except Exception as e:  # model without a reasoning-effort setting
+                if "reasoning" not in str(e):
+                    raise
+                self._effort = ""
+        return self.client.chat.completions.create(**kw)
 
     def json(self, system: str, user: str, schema: dict, name: str) -> dict:
         msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         if not self._no_schema:
             try:
-                r = self.client.chat.completions.create(
+                r = self._create(
                     model=self.model, messages=msgs,
                     response_format={"type": "json_schema",
                                      "json_schema": {"name": name, "schema": schema, "strict": True}})
@@ -72,8 +96,7 @@ class LLM:
                     raise
                 self._no_schema = True
         msgs[0]["content"] += "\n\nReturn only JSON matching this schema:\n" + json.dumps(schema)
-        r = self.client.chat.completions.create(model=self.model, messages=msgs,
-                                                response_format={"type": "json_object"})
+        r = self._create(model=self.model, messages=msgs, response_format={"type": "json_object"})
         return json.loads(r.choices[0].message.content)
 
 
