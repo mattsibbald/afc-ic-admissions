@@ -250,9 +250,16 @@ class AuditLog(Base):
 # ---------------------------------------------------------------- engine
 def _db_url() -> str:
     try:
-        return st.secrets.get("DATABASE_URL", "sqlite:///afc_admissions.db")
+        url = str(st.secrets.get("DATABASE_URL", "") or "").strip()
     except Exception:
+        url = ""
+    if not url:
         return "sqlite:///afc_admissions.db"
+    # Accept the address exactly as Supabase/Neon give it: use the installed psycopg 3 driver.
+    for prefix in ("postgresql://", "postgres://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
 
 
 @st.cache_resource

@@ -85,7 +85,10 @@ def current_email() -> str | None:
 
 
 def load_user(email: str, touch: bool = False) -> User | None:
-    boot = [e.lower() for e in _secret("BOOTSTRAP_ADMINS", [])]
+    raw = _secret("BOOTSTRAP_ADMINS", [])
+    if isinstance(raw, str):  # allow a single email or a comma-separated string
+        raw = raw.split(",")
+    boot = [str(e).strip().lower() for e in raw if str(e).strip()]
     with session_scope() as s:
         u = s.scalar(select(User).where(User.email == email))
         if u is None and email in boot:
